@@ -2,14 +2,20 @@ turn_on:
   target:
     entity:
       domain: device_schedule
+      supported_features:
+        - device_schedule.DeviceScheduleEntityFeature.ENABLE
 turn_off:
   target:
     entity:
       domain: device_schedule
+      supported_features:
+        - device_schedule.DeviceScheduleEntityFeature.ENABLE
 set_mode:
   target:
     entity:
       domain: device_schedule
+      supported_features:
+        - device_schedule.DeviceScheduleEntityFeature.SET_MODE
   fields:
     mode:
       required: true

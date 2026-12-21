@@ -31,22 +31,51 @@ def test_limits() -> None:
     """Distinguish physical storage by day, group and program."""
     p = program()
     p["modes"]["B"] = p["modes"]["A"]
-    ScheduleCapabilities(step=60, fields=FIELDS, max_total=14).validate(p)
     ScheduleCapabilities(
-        step=60, fields=FIELDS, max_total=4, total_scope="program", count_by="group"
+        enabled_access="read_write",
+        mode_access="read_write",
+        step=60,
+        fields=FIELDS,
+        max_total=14,
+    ).validate(p)
+    ScheduleCapabilities(
+        enabled_access="read_write",
+        mode_access="read_write",
+        step=60,
+        fields=FIELDS,
+        max_total=4,
+        total_scope="program",
+        count_by="group",
     ).validate(p)
     with pytest.raises(ValueError, match="Total"):
         ScheduleCapabilities(
-            step=60, fields=FIELDS, max_total=27, total_scope="program"
+            enabled_access="read_write",
+            mode_access="read_write",
+            step=60,
+            fields=FIELDS,
+            max_total=27,
+            total_scope="program",
         ).validate(p)
     with pytest.raises(ValueError, match="Daily"):
-        ScheduleCapabilities(step=60, fields=FIELDS, max_per_day=1).validate(p)
+        ScheduleCapabilities(
+            enabled_access="read_write",
+            mode_access="read_write",
+            step=60,
+            fields=FIELDS,
+            max_per_day=1,
+        ).validate(p)
 
 
 def test_timing() -> None:
     """Validate duration, spacing, coverage, alignment and Sunday rollover."""
     p = program()
-    ScheduleCapabilities(step=60, fields=FIELDS, min_gap=60).validate(p)
+    ScheduleCapabilities(
+        enabled_access="read_write",
+        mode_access="read_write",
+        step=60,
+        fields=FIELDS,
+        min_gap=60,
+    ).validate(p)
     for limits in (
         {"min_gap": 61},
         {"min_duration": 90},
@@ -54,25 +83,56 @@ def test_timing() -> None:
         {"full_day": True},
     ):
         with pytest.raises(ValueError):
-            ScheduleCapabilities(step=60, fields=FIELDS, **limits).validate(p)
+            ScheduleCapabilities(
+                enabled_access="read_write",
+                mode_access="read_write",
+                step=60,
+                fields=FIELDS,
+                **limits,
+            ).validate(p)
     with pytest.raises(ValueError, match="timing"):
-        ScheduleCapabilities(step=45, fields=FIELDS).validate(p)
+        ScheduleCapabilities(
+            enabled_access="read_write",
+            mode_access="read_write",
+            step=45,
+            fields=FIELDS,
+        ).validate(p)
     p["modes"]["A"] = [
         {"days": [1], "slots": [[0, 60, {"level": "1"}]]},
         {"days": [2, 3, 4, 5, 6], "slots": []},
         {"days": [7], "slots": [[86340, 86400, {"level": "1"}]]},
     ]
     with pytest.raises(ValueError, match="gap"):
-        ScheduleCapabilities(step=60, fields=FIELDS, min_gap=1).validate(p)
+        ScheduleCapabilities(
+            enabled_access="read_write",
+            mode_access="read_write",
+            step=60,
+            fields=FIELDS,
+            min_gap=1,
+        ).validate(p)
 
 
 def test_groups() -> None:
     """Respect provider groupings and validate all modes."""
     p = program()
-    ScheduleCapabilities(step=60, fields=FIELDS, day_policy="shared").validate(p)
+    ScheduleCapabilities(
+        enabled_access="read_write",
+        mode_access="read_write",
+        step=60,
+        fields=FIELDS,
+        day_policy="shared",
+    ).validate(p)
     with pytest.raises(ValueError, match="grouping"):
-        ScheduleCapabilities(step=60, fields=FIELDS, day_policy="daily").validate(p)
+        ScheduleCapabilities(
+            enabled_access="read_write",
+            mode_access="read_write",
+            step=60,
+            fields=FIELDS,
+            day_policy="daily",
+        ).validate(p)
     fixed = ScheduleCapabilities(
+        enabled_access="read_write",
+        mode_access="read_write",
         step=60,
         fields=FIELDS,
         day_policy="fixed",
@@ -90,14 +150,24 @@ def test_groups() -> None:
 def test_fields() -> None:
     """Only negotiated fields are writable."""
     p = program()
-    multi = ScheduleCapabilities(step=60, fields=FIELDS | {"fan": {"auto": "Auto"}})
+    multi = ScheduleCapabilities(
+        enabled_access="read_write",
+        mode_access="read_write",
+        step=60,
+        fields=FIELDS | {"fan": {"auto": "Auto"}},
+    )
     with pytest.raises(ValueError, match="values"):
         multi.validate(p)
     for slot in p["modes"]["A"][0]["slots"]:
         slot[2]["fan"] = "auto"
     multi.validate(p)
     with pytest.raises(ValueError, match="values"):
-        ScheduleCapabilities(step=60, fields=FIELDS).validate(p)
+        ScheduleCapabilities(
+            enabled_access="read_write",
+            mode_access="read_write",
+            step=60,
+            fields=FIELDS,
+        ).validate(p)
 
 
 def test_boundary() -> None:
@@ -108,3 +178,41 @@ def test_boundary() -> None:
     assert active_slot(p, now.replace(minute=1)) == (None, now.replace(minute=2))
     p["enabled"] = False
     assert active_slot(p, now) == (None, None)
+
+
+def test_overlap_policy() -> None:
+    """Only explicit support permits nesting, with continuous union coverage."""
+    p = program()
+    slots = p["modes"]["A"][0]["slots"]
+    slots[0][1] = 86400
+    with pytest.raises(ValueError, match="timing"):
+        ScheduleCapabilities(
+            enabled_access="read_write",
+            mode_access="read_write",
+            step=60,
+            fields=FIELDS,
+        ).validate(p)
+    limits = ScheduleCapabilities(
+        enabled_access="read_write",
+        mode_access="read_write",
+        step=60,
+        fields=FIELDS,
+        allow_overlap=True,
+        full_day=True,
+    )
+    limits.validate(p)
+    now = datetime.fromisoformat("2026-01-01T00:02:00+00:00")
+    assert active_slot(p, now)[0] == {"level": "2"}
+    assert active_slot(p, now.replace(minute=3))[0] == {"level": "1"}
+    with pytest.raises(ValueError, match="capabilities"):
+        ScheduleCapabilities(
+            enabled_access="read_write",
+            mode_access="read_write",
+            step=60,
+            fields=FIELDS,
+            allow_overlap=True,
+            min_gap=1,
+        )
+    slots[0][1] = 60
+    with pytest.raises(ValueError, match="timing"):
+        limits.validate(p)

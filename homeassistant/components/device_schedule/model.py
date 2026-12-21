@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 type Program = dict[str, Any]
+type ControlAccess = Literal["none", "read", "read_write"]
 DAY = 86400
 WEEK = 7 * DAY
 
@@ -15,6 +16,8 @@ class ScheduleCapabilities:
 
     step: int
     fields: dict[str, dict[str, str]]
+    enabled_access: ControlAccess = "none"
+    mode_access: ControlAccess = "none"
     day_policy: Literal["flexible", "shared", "daily", "fixed"] = "flexible"
     fixed_groups: tuple[tuple[int, ...], ...] = ()
     max_per_day: int | None = None
@@ -25,6 +28,7 @@ class ScheduleCapabilities:
     max_duration: int = DAY
     min_gap: int = 0
     full_day: bool = False
+    allow_overlap: bool = False
 
     def __post_init__(self) -> None:
         """Reject contradictory capabilities before registration."""
@@ -37,6 +41,9 @@ class ScheduleCapabilities:
             or not 1 <= self.min_duration <= self.max_duration <= DAY
             or not 0 <= self.min_gap <= WEEK
             or type(self.full_day) is not bool
+            or self.enabled_access not in ("none", "read", "read_write")
+            or self.mode_access not in ("none", "read", "read_write")
+            or type(self.allow_overlap) is not bool
             or any(
                 n is not None and (type(n) is not int or n < 1)
                 for n in (self.max_per_day, self.max_total)
@@ -45,7 +52,7 @@ class ScheduleCapabilities:
             or self.total_scope not in ("mode", "program")
             or self.day_policy not in ("flexible", "shared", "daily", "fixed")
             or bool(self.fixed_groups) != (self.day_policy == "fixed")
-            or (self.full_day and self.min_gap)
+            or ((self.full_day or self.allow_overlap) and self.min_gap)
         ):
             raise ValueError("Invalid schedule capabilities")
         if not self.fields or any(
@@ -62,11 +69,22 @@ class ScheduleCapabilities:
 
     def validate(self, program: Program) -> None:
         """Validate all modes including the shared memory budget."""
+        keys = {"groups"} if self.mode_access == "none" else {"mode", "modes"}
+        if self.enabled_access != "none":
+            keys.add("enabled")
+        if not isinstance(program, dict) or set(program) != keys:
+            raise ValueError("Program fields do not match device capabilities")
+        if "enabled" in program and type(program["enabled"]) is not bool:
+            raise ValueError("Invalid enabled state")
+        if "groups" in program:
+            if not isinstance(program["groups"], list):
+                raise ValueError("Invalid groups")
+            used = self._validate_week(program["groups"])
+            if self.max_total is not None and used > self.max_total:
+                raise ValueError("Total slot limit exceeded")
+            return
         if (
-            not isinstance(program, dict)
-            or set(program) != {"enabled", "mode", "modes"}
-            or type(program["enabled"]) is not bool
-            or not isinstance(program["modes"], dict)
+            not isinstance(program["modes"], dict)
             or not isinstance(program["mode"], str)
             or program["mode"] not in program["modes"]
         ):
@@ -103,6 +121,7 @@ class ScheduleCapabilities:
                 raise ValueError("Daily slot limit exceeded")
             total += len(slots) * (len(days) if self.count_by == "day" else 1)
             last = 0
+            previous_start = 0
             for slot in slots:
                 if not isinstance(slot, list) or len(slot) != 3:
                     raise ValueError("Invalid slot")
@@ -110,11 +129,12 @@ class ScheduleCapabilities:
                 if (
                     type(start) is not int
                     or type(end) is not int
-                    or not last <= start < end <= DAY
+                    or not previous_start <= start < end <= DAY
+                    or (not self.allow_overlap and start < last)
                     or start % self.step
                     or (end != DAY and end % self.step)
                     or not self.min_duration <= end - start <= self.max_duration
-                    or (self.full_day and start != last)
+                    or (self.full_day and start > last)
                 ):
                     raise ValueError("Invalid slot timing or duration")
                 if (
@@ -129,7 +149,8 @@ class ScheduleCapabilities:
                 intervals.extend(
                     ((day - 1) * DAY + start, (day - 1) * DAY + end) for day in days
                 )
-                last = end
+                previous_start = start
+                last = max(last, end)
             if self.full_day and last != DAY:
                 raise ValueError("Full day coverage required")
         if (
@@ -157,13 +178,16 @@ class ScheduleCapabilities:
 def active_slot(
     program: Program, now: datetime
 ) -> tuple[dict[str, str] | None, datetime | None]:
-    """Return local scheduled values and the next boundary."""
-    if not program["enabled"]:
+    """Preview the last matching slot in start order and the next boundary."""
+    if program.get("enabled") is False:
         return None, None
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     current = None
     upcoming = None
-    for group in program["modes"][program["mode"]]:
+    groups = (
+        program["groups"] if "groups" in program else program["modes"][program["mode"]]
+    )
+    for group in groups:
         for day in group["days"]:
             base = midnight + timedelta(days=(day - now.isoweekday()) % 7)
             for start, end, values in group["slots"]:

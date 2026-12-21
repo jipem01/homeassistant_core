@@ -13,13 +13,19 @@ from homeassistant.helpers.entity_component import EntityComponent
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.hass_dict import HassKey
 
-from .entity import DeviceScheduleEntity
+from .entity import DeviceScheduleEntity, DeviceScheduleEntityFeature
 from .model import Program, ScheduleCapabilities
 
 DOMAIN = "device_schedule"
 DATA_COMPONENT: HassKey[EntityComponent[DeviceScheduleEntity]] = HassKey(DOMAIN)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-__all__ = ["DOMAIN", "DeviceScheduleEntity", "Program", "ScheduleCapabilities"]
+__all__ = [
+    "DOMAIN",
+    "DeviceScheduleEntity",
+    "DeviceScheduleEntityFeature",
+    "Program",
+    "ScheduleCapabilities",
+]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -28,10 +34,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         logging.getLogger(__name__), DOMAIN, hass
     )
     await component.async_setup(config)
-    component.async_register_entity_service(SERVICE_TURN_ON, {}, "async_turn_on")
-    component.async_register_entity_service(SERVICE_TURN_OFF, {}, "async_turn_off")
     component.async_register_entity_service(
-        "set_mode", {probatio.Required("mode"): str}, "async_set_mode"
+        SERVICE_TURN_ON,
+        {},
+        "async_turn_on",
+        required_features=[DeviceScheduleEntityFeature.ENABLE],
+    )
+    component.async_register_entity_service(
+        SERVICE_TURN_OFF,
+        {},
+        "async_turn_off",
+        required_features=[DeviceScheduleEntityFeature.ENABLE],
+    )
+    component.async_register_entity_service(
+        "set_mode",
+        {probatio.Required("mode"): str},
+        "async_set_mode",
+        required_features=[DeviceScheduleEntityFeature.SET_MODE],
     )
     component.async_register_entity_service(
         "set_program",

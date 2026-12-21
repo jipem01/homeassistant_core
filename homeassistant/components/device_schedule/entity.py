@@ -6,6 +6,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime
+from enum import IntFlag
 from typing import Any, override
 from uuid import uuid4
 
@@ -16,6 +17,13 @@ from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.util import dt as dt_util
 
 from .model import Program, ScheduleCapabilities, active_slot
+
+
+class DeviceScheduleEntityFeature(IntFlag):
+    """Controls that the device accepts."""
+
+    ENABLE = 1
+    SET_MODE = 2
 
 
 class DeviceScheduleEntity(ToggleEntity):
@@ -34,7 +42,12 @@ class DeviceScheduleEntity(ToggleEntity):
         self._program = deepcopy(program)
         self._revision = uuid4().hex
         self._lock = asyncio.Lock()
-        self._attr_is_on = program["enabled"]
+        self._attr_is_on = program.get("enabled")
+        self._attr_supported_features = 0
+        if capabilities.enabled_access == "read_write":
+            self._attr_supported_features |= DeviceScheduleEntityFeature.ENABLE
+        if capabilities.mode_access == "read_write":
+            self._attr_supported_features |= DeviceScheduleEntityFeature.SET_MODE
         self._attr_capability_attributes = {"limits": asdict(self._limits)}
 
     @abstractmethod
@@ -58,10 +71,10 @@ class DeviceScheduleEntity(ToggleEntity):
     def _refresh(self, _: datetime | None = None) -> None:
         self._stop_timer()
         current, event = active_slot(self._program, dt_util.now())
-        self._attr_is_on = self._program["enabled"]
+        self._attr_is_on = self._program.get("enabled")
         self._attr_extra_state_attributes = {
             "program": deepcopy(self._program),
-            "mode": self._program["mode"],
+            **({"mode": self._program["mode"]} if "mode" in self._program else {}),
             "revision": self._revision,
             "current_values": current,
             "next_event": event,
@@ -84,16 +97,38 @@ class DeviceScheduleEntity(ToggleEntity):
             self._limits.validate(program)
             self._publish(program)
 
-    async def _change(self, revision: str | None = None, **changes: Any) -> None:
+    async def _change(
+        self,
+        revision: str | None = None,
+        program: Program | None = None,
+        **changes: Any,
+    ) -> None:
         async with self._lock:
             if revision is not None and revision != self._revision:
                 raise ServiceValidationError(
                     translation_domain="device_schedule", translation_key="stale"
                 )
-            candidate = self._program | changes
+            candidate = (
+                deepcopy(program) if program is not None else self._program | changes
+            )
+            for field, access in (
+                ("enabled", self._limits.enabled_access),
+                ("mode", self._limits.mode_access),
+            ):
+                if access != "read_write" and (
+                    field in changes or candidate.get(field) != self._program.get(field)
+                ):
+                    raise ServiceValidationError(
+                        translation_domain="device_schedule",
+                        translation_key="not_writable",
+                        translation_placeholders={"field": field},
+                    )
             try:
                 self._limits.validate(candidate)
-                if candidate["modes"].keys() != self._program["modes"].keys():
+                if (
+                    "modes" in candidate
+                    and candidate["modes"].keys() != self._program["modes"].keys()
+                ):
                     raise ServiceValidationError(
                         translation_domain="device_schedule",
                         translation_key="invalid",
@@ -111,13 +146,7 @@ class DeviceScheduleEntity(ToggleEntity):
 
     async def async_set_program(self, program: Program, revision: str) -> None:
         """Commit an edited program."""
-        if set(program) != {"enabled", "mode", "modes"}:
-            raise ServiceValidationError(
-                translation_domain="device_schedule",
-                translation_key="invalid",
-                translation_placeholders={"reason": "Expected enabled, mode and modes"},
-            )
-        await self._change(revision, **program)
+        await self._change(revision, program=program)
 
     async def async_set_mode(self, mode: str) -> None:
         """Activate a mode."""

@@ -12,6 +12,9 @@
     "invalid": {
       "message": "Invalid schedule. {reason}"
     },
+    "not_writable": {
+      "message": "This device does not allow changes to {field}."
+    },
     "stale": {
       "message": "The program changed. Reload it before saving."
     }
@@ -31,7 +34,7 @@
       "description": "Writes a complete weekly program.",
       "fields": {
         "program": {
-          "description": "The enabled flag, active mode, and all weekly groups.",
+          "description": "The weekly groups and any controls declared by the device.",
           "name": "Program"
         },
         "revision": {
