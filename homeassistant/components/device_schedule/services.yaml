@@ -1,0 +1,30 @@
+turn_on:
+  target:
+    entity:
+      domain: device_schedule
+turn_off:
+  target:
+    entity:
+      domain: device_schedule
+set_mode:
+  target:
+    entity:
+      domain: device_schedule
+  fields:
+    mode:
+      required: true
+      selector:
+        text:
+set_program:
+  target:
+    entity:
+      domain: device_schedule
+  fields:
+    program:
+      required: true
+      selector:
+        object:
+    revision:
+      required: true
+      selector:
+        text:

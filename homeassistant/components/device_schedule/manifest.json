@@ -1,0 +1,8 @@
+{
+  "domain": "device_schedule",
+  "name": "Device schedule",
+  "codeowners": ["@jipem01"],
+  "documentation": "https://www.home-assistant.io/integrations/device_schedule",
+  "integration_type": "entity",
+  "quality_scale": "internal"
+}

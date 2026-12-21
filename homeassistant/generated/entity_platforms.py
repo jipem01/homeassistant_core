@@ -22,6 +22,7 @@ class EntityPlatforms(StrEnum):
     COVER = "cover"
     DATE = "date"
     DATETIME = "datetime"
+    DEVICE_SCHEDULE = "device_schedule"
     DEVICE_TRACKER = "device_tracker"
     EVENT = "event"
     FAN = "fan"

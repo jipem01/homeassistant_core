@@ -1,0 +1,21 @@
+{
+  "entity_component": {
+    "_": {
+      "default": "mdi:calendar-clock"
+    }
+  },
+  "services": {
+    "set_mode": {
+      "service": "mdi:calendar-sync"
+    },
+    "set_program": {
+      "service": "mdi:calendar-edit"
+    },
+    "turn_off": {
+      "service": "mdi:calendar-remove"
+    },
+    "turn_on": {
+      "service": "mdi:calendar-check"
+    }
+  }
+}

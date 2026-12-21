@@ -32,6 +32,7 @@ base_platforms: &base_platforms
   - homeassistant/components/cover/**
   - homeassistant/components/date/**
   - homeassistant/components/datetime/**
+  - homeassistant/components/device_schedule/**
   - homeassistant/components/device_tracker/**
   - homeassistant/components/diagnostics/**
   - homeassistant/components/event/**

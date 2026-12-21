@@ -29,6 +29,7 @@ COMPONENTS_WITH_CONFIG_ENTRY_DEMO_PLATFORM = [
     Platform.COVER,
     Platform.DATE,
     Platform.DATETIME,
+    Platform.DEVICE_SCHEDULE,
     Platform.EVENT,
     Platform.FAN,
     Platform.GEO_LOCATION,

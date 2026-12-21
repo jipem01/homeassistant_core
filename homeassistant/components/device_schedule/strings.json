@@ -1,0 +1,54 @@
+{
+  "entity_component": {
+    "_": {
+      "name": "Device schedule",
+      "state": {
+        "off": "Disabled",
+        "on": "Enabled"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid": {
+      "message": "Invalid schedule. {reason}"
+    },
+    "stale": {
+      "message": "The program changed. Reload it before saving."
+    }
+  },
+  "services": {
+    "set_mode": {
+      "description": "Selects a device mode.",
+      "fields": {
+        "mode": {
+          "description": "An available device mode.",
+          "name": "Mode"
+        }
+      },
+      "name": "Set mode"
+    },
+    "set_program": {
+      "description": "Writes a complete weekly program.",
+      "fields": {
+        "program": {
+          "description": "The enabled flag, active mode, and all weekly groups.",
+          "name": "Program"
+        },
+        "revision": {
+          "description": "The revision read before editing.",
+          "name": "Revision"
+        }
+      },
+      "name": "Set program"
+    },
+    "turn_off": {
+      "description": "Disables the weekly program.",
+      "name": "Disable"
+    },
+    "turn_on": {
+      "description": "Enables the weekly program.",
+      "name": "Enable"
+    }
+  },
+  "title": "Device schedule"
+}
