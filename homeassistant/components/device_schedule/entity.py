@@ -10,6 +10,7 @@ from enum import IntFlag
 from typing import Any, override
 from uuid import uuid4
 
+from homeassistant.components.logbook import async_log_entry
 from homeassistant.core import callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity import ToggleEntity
@@ -84,16 +85,34 @@ class DeviceScheduleEntity(ToggleEntity):
             )
         self.async_write_ha_state()
 
-    def _publish(self, program: Program) -> None:
-        if self._program != program:
-            self._program = deepcopy(program)
-            self._revision = uuid4().hex
-            self._refresh()
+    def _publish(self, program: Program, *, from_device: bool) -> None:
+        if self._program == program:
+            return
+        key = "modes" if "modes" in program else "groups"
+        edited = self._program[key] != program[key]
+        self._program = deepcopy(program)
+        self._revision = uuid4().hex
+        self._refresh()
+        if edited:
+            state = self.hass.states.get(self.entity_id)
+            async_log_entry(
+                self.hass,
+                state.name if state else self.entity_id,
+                "weekly schedule changed on the device"
+                if from_device
+                else "weekly schedule updated",
+                domain="device_schedule",
+                entity_id=self.entity_id,
+                context=None if from_device else self._context,
+            )
 
     async def async_receive_program(self, program: Program) -> None:
         """Apply an external readback without another write."""
         async with self._lock:
-            self._publish(self._limits.grouped_program(program, from_device=True))
+            self._publish(
+                self._limits.grouped_program(program, from_device=True),
+                from_device=True,
+            )
 
     async def _change(
         self,
@@ -140,7 +159,7 @@ class DeviceScheduleEntity(ToggleEntity):
                 ) from err
             if candidate != self._program:
                 await self.async_write_program(self._limits.device_program(candidate))
-                self._publish(candidate)
+                self._publish(candidate, from_device=False)
 
     async def async_set_program(self, program: Program, revision: str) -> None:
         """Commit an edited program."""

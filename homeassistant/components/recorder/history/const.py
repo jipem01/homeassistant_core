@@ -5,6 +5,7 @@ LAST_CHANGED_KEY = "last_changed"
 
 SIGNIFICANT_DOMAINS = {
     "climate",
+    "device_schedule",
     "device_tracker",
     "humidifier",
     "thermostat",
@@ -14,6 +15,7 @@ SIGNIFICANT_DOMAINS_ENTITY_ID_LIKE = [f"{domain}.%" for domain in SIGNIFICANT_DO
 IGNORE_DOMAINS = {"zone", "scene"}
 NEED_ATTRIBUTE_DOMAINS = {
     "climate",
+    "device_schedule",
     "humidifier",
     "input_datetime",
     "thermostat",

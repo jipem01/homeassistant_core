@@ -1,6 +1,7 @@
 {
   "domain": "device_schedule",
   "name": "Device schedule",
+  "after_dependencies": ["logbook"],
   "codeowners": ["@jipem01"],
   "documentation": "https://www.home-assistant.io/integrations/device_schedule",
   "integration_type": "entity",
