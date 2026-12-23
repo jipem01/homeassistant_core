@@ -38,8 +38,7 @@ class DeviceScheduleEntity(ToggleEntity):
     def __init__(self, capabilities: ScheduleCapabilities, program: Program) -> None:
         """Declare device constraints and the initial readback."""
         self._limits = deepcopy(capabilities)
-        self._limits.validate(program)
-        self._program = deepcopy(program)
+        self._program = self._limits.grouped_program(program, from_device=True)
         self._revision = uuid4().hex
         self._lock = asyncio.Lock()
         self._attr_is_on = program.get("enabled")
@@ -94,8 +93,7 @@ class DeviceScheduleEntity(ToggleEntity):
     async def async_receive_program(self, program: Program) -> None:
         """Apply an external readback without another write."""
         async with self._lock:
-            self._limits.validate(program)
-            self._publish(program)
+            self._publish(self._limits.grouped_program(program, from_device=True))
 
     async def _change(
         self,
@@ -124,7 +122,7 @@ class DeviceScheduleEntity(ToggleEntity):
                         translation_placeholders={"field": field},
                     )
             try:
-                self._limits.validate(candidate)
+                candidate = self._limits.grouped_program(candidate, from_device=False)
                 if (
                     "modes" in candidate
                     and candidate["modes"].keys() != self._program["modes"].keys()
@@ -141,7 +139,7 @@ class DeviceScheduleEntity(ToggleEntity):
                     translation_placeholders={"reason": str(err)},
                 ) from err
             if candidate != self._program:
-                await self.async_write_program(deepcopy(candidate))
+                await self.async_write_program(self._limits.device_program(candidate))
                 self._publish(candidate)
 
     async def async_set_program(self, program: Program, revision: str) -> None:

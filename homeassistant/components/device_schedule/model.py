@@ -1,6 +1,7 @@
 """Weekly programs owned by a schedule provider."""
 
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
@@ -49,6 +50,7 @@ class ScheduleCapabilities:
                 for n in (self.max_per_day, self.max_total)
             )
             or self.count_by not in ("day", "group")
+            or (self.day_policy == "daily" and self.count_by != "day")
             or self.total_scope not in ("mode", "program")
             or self.day_policy not in ("flexible", "shared", "daily", "fixed")
             or bool(self.fixed_groups) != (self.day_policy == "fixed")
@@ -66,6 +68,23 @@ class ScheduleCapabilities:
             for key, choices in self.fields.items()
         ):
             raise ValueError("Declare at least one choice for each field")
+
+    def grouped_program(self, program: Program, *, from_device: bool) -> Program:
+        """Validate a readback or edit and return the canonical user-facing week."""
+        if self.day_policy != "daily":
+            self.validate(program)
+            return deepcopy(program)
+
+        # A provider reports seven days. Edits may use any partition of them.
+        validator = self if from_device else replace(self, day_policy="flexible")
+        validator.validate(program)
+        return _convert_weeks(program, expand=False)
+
+    def device_program(self, program: Program) -> Program:
+        """Prepare a validated edit for the integration, isolating mutable values."""
+        if self.day_policy == "daily":
+            return _convert_weeks(program, expand=True)
+        return deepcopy(program)
 
     def validate(self, program: Program) -> None:
         """Validate all modes including the shared memory budget."""
@@ -173,6 +192,29 @@ class ScheduleCapabilities:
                 ):
                     raise ValueError("Minimum gap required")
         return total
+
+
+def _convert_weeks(program: Program, *, expand: bool) -> Program:
+    """Split or merge identical days independently in each validated week."""
+
+    def convert(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        daily = {day: group["slots"] for group in groups for day in group["days"]}
+        result: list[dict[str, Any]] = []
+        for day in range(1, 8):
+            slots = daily[day]
+            if not expand:
+                match = next((g for g in result if g["slots"] == slots), None)
+                if match is not None:
+                    match["days"].append(day)
+                    continue
+            result.append({"days": [day], "slots": deepcopy(slots)})
+        return result
+
+    if "groups" in program:
+        return program | {"groups": convert(program["groups"])}
+    return program | {
+        "modes": {mode: convert(groups) for mode, groups in program["modes"].items()}
+    }
 
 
 def active_slot(

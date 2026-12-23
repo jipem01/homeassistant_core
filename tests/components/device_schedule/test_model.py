@@ -216,3 +216,24 @@ def test_overlap_policy() -> None:
     slots[0][1] = 60
     with pytest.raises(ValueError, match="timing"):
         limits.validate(p)
+
+
+def test_daily_bulk_limits() -> None:
+    """Count every physical day across modes, even for one logical group."""
+    p = program()
+    p["modes"]["B"] = p["modes"]["A"]
+    limits = ScheduleCapabilities(
+        step=60,
+        fields=FIELDS,
+        day_policy="daily",
+        enabled_access="read_write",
+        mode_access="read_write",
+        max_total=27,
+        total_scope="program",
+    )
+    with pytest.raises(ValueError, match="Total"):
+        limits.grouped_program(p, from_device=False)
+    p["modes"]["B"] = [{"days": DAYS, "slots": []}]
+    physical = limits.device_program(limits.grouped_program(p, from_device=False))
+    assert len(physical["modes"]["B"]) == 7
+    assert limits.grouped_program(physical, from_device=True) == p

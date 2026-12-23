@@ -111,3 +111,54 @@ async def test_controls(
         await entity.async_set_mode("B")
         assert hass.states.get(entity.entity_id).attributes["mode"] == "B"
     await entity.async_remove()
+
+
+async def test_daily_round_trip(hass: HomeAssistant) -> None:
+    """Expose logical groups and send independent weekdays to a daily controller."""
+
+    class Provider(DeviceScheduleEntity):
+        _attr_name = "Daily"
+        async_write_program = AsyncMock()
+
+    assert await async_setup_component(hass, DOMAIN, {})
+    week = [{"days": [d], "slots": [[0, 60, {"level": "1"}]]} for d in range(7, 0, -1)]
+    entity = Provider(
+        ScheduleCapabilities(step=60, fields=FIELDS, day_policy="daily", max_total=7),
+        {"groups": week},
+    )
+    await hass.data[DATA_COMPONENT].async_add_entities([entity])
+    state = hass.states.get(entity.entity_id)
+    assert state.attributes["program"]["groups"][0]["days"] == list(range(1, 8))
+    edited = {
+        "groups": [
+            {"days": [1, 3, 5], "slots": [[0, 60, {"level": "2"}]]},
+            {"days": [2, 4, 6, 7], "slots": [[0, 60, {"level": "1"}]]},
+        ]
+    }
+    await hass.services.async_call(
+        DOMAIN,
+        "set_program",
+        {
+            "entity_id": entity.entity_id,
+            "revision": state.attributes["revision"],
+            "program": edited,
+        },
+        blocking=True,
+    )
+    physical = entity.async_write_program.await_args.args[0]
+    assert [g["days"] for g in physical["groups"]] == [[d] for d in range(1, 8)]
+    state = hass.states.get(entity.entity_id)
+    assert state.attributes["program"] == edited
+    await entity.async_receive_program(physical)
+    assert (
+        hass.states.get(entity.entity_id).attributes["revision"]
+        == state.attributes["revision"]
+    )
+    physical["groups"][0]["slots"][0][2]["level"] = "1"
+    assert physical["groups"][2]["slots"][0][2]["level"] == "2"
+    await entity.async_receive_program(physical)
+    assert hass.states.get(entity.entity_id).attributes["program"]["groups"][0][
+        "days"
+    ] == [1, 2, 4, 6, 7]
+    entity.async_write_program.assert_awaited_once()
+    await entity.async_remove()

@@ -102,17 +102,20 @@ async def async_setup_entry(
                 "schedule_week_only",
                 "Planning sans commandes",
                 ScheduleCapabilities(
-                    step=1, fields={"Ordre": {"eco": "Éco", "comfort": "Confort"}}
+                    step=1,
+                    day_policy="daily",
+                    fields={"Ordre": {"eco": "Éco", "comfort": "Confort"}},
                 ),
                 {
                     "groups": [
                         {
-                            "days": list(range(1, 8)),
+                            "days": [day],
                             "slots": [
                                 [28800, 28801, {"Ordre": "comfort"}],
                                 [28801, 28802, {"Ordre": "eco"}],
                             ],
                         }
+                        for day in range(1, 8)
                     ]
                 },
             ),
